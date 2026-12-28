@@ -279,13 +279,6 @@ let cmd = {
     );
   };
 
-  let nav = {
-    let doc = "Add auto-generated nav and footer with sitemap link.";
-    Cmdliner.Arg.(
-      value & flag & info(["n", "nav"], ~doc)
-    );
-  };
-
   let serve = {
     let doc = "serve files";
     Cmdliner.Arg.(
@@ -293,7 +286,7 @@ let cmd = {
     );
   };
 
-  let run = (markdown, public, theme, url, nav, serve) => {
+  let run = (markdown, public, theme, url, serve) => {
     let siteUrl =
       switch (url) {
       | "" => ""
@@ -333,15 +326,10 @@ let cmd = {
           basehtml,
         );
 
-      let basehtml =
-        if (nav) {
-          let topNav = buildTopNav(markdown);
-          let footer = "<a href=\"/sitemap/\">Sitemap</a>";
-          let basehtml = injectNav(basehtml, topNav);
-          injectFooter(basehtml, footer);
-        } else {
-          basehtml;
-        };
+      let topNav = buildTopNav(markdown);
+      let footer = "<a href=\"/sitemap/\">Sitemap</a>";
+      let basehtml = injectNav(basehtml, topNav);
+      let basehtml = injectFooter(basehtml, footer);
       let (res, pageEntries) = buildfiletree(markdown, public, "", basehtml, siteUrl);
       writef(public ++ "/styles.css", baseCss);
       generateSitemap(markdown, public, basehtml, siteUrl, pageEntries);
@@ -384,7 +372,7 @@ let cmd = {
     };
   };
 
-  let term = Cmdliner.Term.(const(run) $ markdown $ public $ theme $ url $ nav $ serve);
+  let term = Cmdliner.Term.(const(run) $ markdown $ public $ theme $ url $ serve);
   let info = Cmdliner.Cmd.info("agave", ~doc);
   Cmdliner.Cmd.v(info, term);
 };
