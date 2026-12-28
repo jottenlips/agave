@@ -1,5 +1,7 @@
 @title Getting Started with Agave
 @description A beginner's guide to building your first static site with Agave
+@date 2024-01-15
+@author Agave Team
 
 # Getting Started with Agave
 

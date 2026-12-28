@@ -1,6 +1,103 @@
 open Markdown;
 open Html;
 
+let buildXmlSitemap: (string, list(page_entry)) => string =
+  (siteUrl, entries) => {
+    let urls =
+      entries
+      |> List.map(e => {
+           let loc = siteUrl ++ e.url;
+           let lastmod =
+             switch (e.date) {
+             | Some(d) => "\n    <lastmod>" ++ escapeHtml(d) ++ "</lastmod>"
+             | None => ""
+             };
+           "  <url>\n    <loc>"
+           ++ escapeHtml(loc)
+           ++ "</loc>"
+           ++ lastmod
+           ++ "\n  </url>";
+         })
+      |> String.concat("\n");
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    ++ "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+    ++ urls
+    ++ "\n</urlset>\n";
+  };
+
+let buildRssFeed: (string, string, string, list(page_entry)) => string =
+  (siteUrl, siteTitle, siteDescription, entries) => {
+    let items =
+      entries
+      |> List.map(e => {
+           let link = siteUrl ++ e.url;
+           let desc =
+             switch (e.pageDescription) {
+             | "" => ""
+             | d =>
+               "      <description>"
+               ++ escapeHtml(d)
+               ++ "</description>\n"
+             };
+           let pubDate =
+             switch (e.date) {
+             | Some(d) => "      <pubDate>" ++ escapeHtml(d) ++ "</pubDate>\n"
+             | None => ""
+             };
+           let author =
+             switch (e.author) {
+             | Some(a) =>
+               "      <dc:creator>"
+               ++ escapeHtml(a)
+               ++ "</dc:creator>\n"
+             | None => ""
+             };
+           "    <item>\n"
+           ++ "      <title>"
+           ++ escapeHtml(e.pageTitle)
+           ++ "</title>\n"
+           ++ "      <link>"
+           ++ escapeHtml(link)
+           ++ "</link>\n"
+           ++ "      <guid>"
+           ++ escapeHtml(link)
+           ++ "</guid>\n"
+           ++ desc
+           ++ pubDate
+           ++ author
+           ++ "    </item>";
+         })
+      |> String.concat("\n");
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    ++ "<rss version=\"2.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:atom=\"http://www.w3.org/2005/Atom\">\n"
+    ++ "  <channel>\n"
+    ++ "    <title>"
+    ++ escapeHtml(siteTitle)
+    ++ "</title>\n"
+    ++ "    <link>"
+    ++ escapeHtml(siteUrl)
+    ++ "</link>\n"
+    ++ "    <description>"
+    ++ escapeHtml(siteDescription)
+    ++ "</description>\n"
+    ++ "    <atom:link href=\""
+    ++ escapeHtml(siteUrl)
+    ++ "/feed.xml\" rel=\"self\" type=\"application/rss+xml\" />\n"
+    ++ items
+    ++ "\n  </channel>\n"
+    ++ "</rss>\n";
+  };
+
+let buildRobotsTxt: string => string =
+  siteUrl => {
+    let sitemapLine =
+      switch (siteUrl) {
+      | "" => ""
+      | _ => "\nSitemap: " ++ siteUrl ++ "/sitemap.xml\n"
+      };
+    "User-agent: *\nAllow: /\n" ++ sitemapLine;
+  };
+
 let buildSitemapHtml: list(page_entry) => string =
   entries => {
     let jsonEntries =

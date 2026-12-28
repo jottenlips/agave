@@ -138,6 +138,40 @@ results in
     └──2021-1-1/index.html
 ```
 
+## SEO
+
+Agave generates SEO-optimized pages out of the box. Pass `--url` to unlock the full set of features:
+
+```console
+agave -m markdown -p public -u https://jottenlips.github.io
+```
+
+### What gets generated
+
+- **Meta tags** — `<title>`, `<meta description>`, Open Graph (`og:title`, `og:description`, `og:image`, `og:type`, `og:url`), and Twitter Cards on every page
+- **Canonical URLs** — `<link rel="canonical">` on every page to prevent duplicate content
+- **JSON-LD structured data** — Schema.org `WebPage` markup for rich search results
+- **XML sitemap** — `sitemap.xml` for search engine crawlers (requires `--url`)
+- **RSS feed** — `feed.xml` for feed readers (requires `--url`)
+- **robots.txt** — with sitemap reference
+- **Semantic HTML** — proper `<nav>`, `<main>`, `<footer>` structure
+- **HTML sitemap** — searchable sitemap page at `/sitemap/`
+
+### Shorthand tags
+
+Add these at the top of any markdown file:
+
+```
+@title My Page Title
+@description A brief description for search results
+@image /images/hero.jpg
+@date 2024-01-15
+@author Your Name
+@canonical https://example.com/custom-url/
+```
+
+If `@title` is omitted, Agave uses the first `# heading`. If `@description` is omitted, it uses the first paragraph. If `@date` is omitted, it uses the file's last modified date. If `@image` is omitted, it uses the first image in the markdown. All tags are optional.
+
 ## Deploy your site
 
 Github Pages

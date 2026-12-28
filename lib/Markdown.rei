@@ -2,6 +2,9 @@ type metadata = {
   title: option(string),
   description: option(string),
   image: option(string),
+  date: option(string),
+  author: option(string),
+  canonical: option(string),
 };
 
 type page_entry = {
@@ -9,6 +12,8 @@ type page_entry = {
   pageTitle: string,
   pageDescription: string,
   filename: string,
+  date: option(string),
+  author: option(string),
 };
 
 let emptyMeta: metadata;

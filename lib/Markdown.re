@@ -17,6 +17,9 @@ type metadata = {
   title: option(string),
   description: option(string),
   image: option(string),
+  date: option(string),
+  author: option(string),
+  canonical: option(string),
 };
 
 type page_entry = {
@@ -24,9 +27,11 @@ type page_entry = {
   pageTitle: string,
   pageDescription: string,
   filename: string,
+  date: option(string),
+  author: option(string),
 };
 
-let emptyMeta = {title: None, description: None, image: None};
+let emptyMeta = {title: None, description: None, image: None, date: None, author: None, canonical: None};
 
 let shorthandRegex = Str.regexp("@\\([a-zA-Z]+\\) \\(.*\\)");
 
@@ -44,6 +49,9 @@ let parseShorthand: string => (metadata, string) =
             | "title" => {...meta, title: Some(value)}
             | "description" => {...meta, description: Some(value)}
             | "image" => {...meta, image: Some(value)}
+            | "date" => {...meta, date: Some(value)}
+            | "author" => {...meta, author: Some(value)}
+            | "canonical" => {...meta, canonical: Some(value)}
             | _ => meta
             };
           loop(rest, meta);

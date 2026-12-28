@@ -4,6 +4,21 @@ open Sitemap;
 open Themes;
 open Server;
 
+let getFileMtime: string => option(string) =
+  path =>
+    try({
+      let stat = Unix.stat(path);
+      let tm = Unix.gmtime(stat.Unix.st_mtime);
+      let year = tm.Unix.tm_year + 1900;
+      let month = tm.Unix.tm_mon + 1;
+      let day = tm.Unix.tm_mday;
+      Some(
+        Printf.sprintf("%04d-%02d-%02d", year, month, day),
+      );
+    }) {
+    | _ => None
+    };
+
 let green = s => "\027[32m" ++ s ++ "\027[0m";
 let yellow = s => "\027[33m" ++ s ++ "\027[0m";
 
@@ -93,8 +108,8 @@ let buildTopNav: string => string =
     ++ "\n  </nav>";
   };
 
-let rec buildfiletree: (string, string, string, string) => (string, list(page_entry)) =
-  (inputdir, outputdir, urlPrefix, basehtml) => {
+let rec buildfiletree: (string, string, string, string, string) => (string, list(page_entry)) =
+  (inputdir, outputdir, urlPrefix, basehtml, siteUrl) => {
     let allfiles =
       Sys.readdir("./" ++ inputdir)
       |> Array.to_list;
@@ -121,6 +136,7 @@ let rec buildfiletree: (string, string, string, string) => (string, list(page_en
                  nextoutputdir,
                  urlPrefix ++ "/" ++ x,
                  basehtml,
+                 siteUrl,
                );
              Format.print_string(res);
              acc @ entries;
@@ -141,10 +157,22 @@ let rec buildfiletree: (string, string, string, string) => (string, list(page_en
       markdownfiles
       |> List.fold_left(
            ((accStr, accEntries), b) => {
-             let rawContent = readf("./" ++ inputdir ++ "/" ++ b);
+             let filePath = "./" ++ inputdir ++ "/" ++ b;
+             let rawContent = readf(filePath);
              let (meta, markdown) = parseShorthand(rawContent);
+             let meta =
+               switch (meta.date) {
+               | Some(_) => meta
+               | None => {...meta, date: getFileMtime(filePath)}
+               };
+             let urlPath =
+               switch (b) {
+               | "index.md" =>
+                 if (urlPrefix == "") { "/" } else { urlPrefix ++ "/" }
+               | _ => urlPrefix ++ "/" ++ removemd(b) ++ "/"
+               };
              let (pageTitle, metaTags) =
-               buildMetaTags(meta, markdown, basehtml);
+               buildMetaTags(meta, markdown, basehtml, urlPath, siteUrl);
              let outdir = buildoutdir(b, outputdir);
              let htmlContent =
                markdown
@@ -160,12 +188,6 @@ let rec buildfiletree: (string, string, string, string) => (string, list(page_en
              |> addmarkdown(basehtml)
              |> injectMetaTags(_, pageTitle, metaTags)
              |> writef(outdir ++ "/index.html");
-             let urlPath =
-               switch (b) {
-               | "index.md" =>
-                 if (urlPrefix == "") { "/" } else { urlPrefix ++ "/" }
-               | _ => urlPrefix ++ "/" ++ removemd(b) ++ "/"
-               };
              let description =
                switch (meta.description) {
                | Some(d) => d
@@ -180,6 +202,8 @@ let rec buildfiletree: (string, string, string, string) => (string, list(page_en
                pageTitle,
                pageDescription: description,
                filename: removemd(b),
+               date: meta.date,
+               author: meta.author,
              };
              (
                green("🍯" ++ b ++ "\n") ++ accStr,
@@ -193,8 +217,8 @@ let rec buildfiletree: (string, string, string, string) => (string, list(page_en
   };
 
 let generateSitemap:
-  (string, string, string, list(page_entry)) => unit =
-  (markdownDir, outputdir, basehtml, entries) => {
+  (string, string, string, string, list(page_entry)) => unit =
+  (markdownDir, outputdir, basehtml, siteUrl, entries) => {
     let template =
       switch (readf(markdownDir ++ "/search.html")) {
       | "" => basehtml
@@ -205,8 +229,11 @@ let generateSitemap:
       title: Some("Sitemap"),
       description: Some("Index of all pages"),
       image: None,
+      date: None,
+      author: None,
+      canonical: None,
     };
-    let (pageTitle, metaTags) = buildMetaTags(meta, "", template);
+    let (pageTitle, metaTags) = buildMetaTags(meta, "", template, "/sitemap/", siteUrl);
     let html =
       sitemapContent
       |> addmarkdown(template)
@@ -243,6 +270,22 @@ let cmd = {
     );
   };
 
+  let url = {
+    let doc = "Base URL of your site for SEO (e.g. https://example.com). Enables canonical URLs, XML sitemap, and RSS feed.";
+    Cmdliner.Arg.(
+      value
+      & opt(string, "")
+      & info(["u", "url"], ~docv="url", ~doc)
+    );
+  };
+
+  let nav = {
+    let doc = "Add auto-generated nav and footer with sitemap link.";
+    Cmdliner.Arg.(
+      value & flag & info(["n", "nav"], ~doc)
+    );
+  };
+
   let serve = {
     let doc = "serve files";
     Cmdliner.Arg.(
@@ -250,7 +293,20 @@ let cmd = {
     );
   };
 
-  let run = (markdown, public, theme, serve) => {
+  let run = (markdown, public, theme, url, nav, serve) => {
+    let siteUrl =
+      switch (url) {
+      | "" => ""
+      | u =>
+        /* Strip trailing slash */
+        let len = String.length(u);
+        if (len > 0 && u.[len - 1] == '/') {
+          String.sub(u, 0, len - 1);
+        } else {
+          u;
+        };
+      };
+
     if (Sys.file_exists(markdown) && Sys.is_directory(markdown)) {
       let basehtml =
         switch (readf(markdown ++ "/base.html")) {
@@ -264,13 +320,58 @@ let cmd = {
         | x => x
         };
 
-      let topNav = buildTopNav(markdown);
-      let footer = "<a href=\"/sitemap/\">Sitemap</a>";
-      let basehtml = injectNav(basehtml, topNav);
-      let basehtml = injectFooter(basehtml, footer);
-      let (res, pageEntries) = buildfiletree(markdown, public, "", basehtml);
+      let rssLinkTag =
+        switch (siteUrl) {
+        | "" => ""
+        | _ =>
+          "\n    <link rel=\"alternate\" type=\"application/rss+xml\" title=\"RSS Feed\" href=\"/feed.xml\" />"
+        };
+      let basehtml =
+        Str.replace_first(
+          Str.regexp("</head>"),
+          rssLinkTag ++ "\n  </head>",
+          basehtml,
+        );
+
+      let basehtml =
+        if (nav) {
+          let topNav = buildTopNav(markdown);
+          let footer = "<a href=\"/sitemap/\">Sitemap</a>";
+          let basehtml = injectNav(basehtml, topNav);
+          injectFooter(basehtml, footer);
+        } else {
+          basehtml;
+        };
+      let (res, pageEntries) = buildfiletree(markdown, public, "", basehtml, siteUrl);
       writef(public ++ "/styles.css", baseCss);
-      generateSitemap(markdown, public, basehtml, pageEntries);
+      generateSitemap(markdown, public, basehtml, siteUrl, pageEntries);
+
+      writef(public ++ "/robots.txt", buildRobotsTxt(siteUrl));
+
+      switch (siteUrl) {
+      | "" => ()
+      | _ =>
+        let indexMeta = parseShorthand(readf(markdown ++ "/index.md"));
+        let (meta, _) = indexMeta;
+        let siteTitle =
+          switch (meta.title) {
+          | Some(t) => t
+          | None => extractBaseTitle(basehtml)
+          };
+        let siteDescription =
+          switch (meta.description) {
+          | Some(d) => d
+          | None => ""
+          };
+        writef(
+          public ++ "/sitemap.xml",
+          buildXmlSitemap(siteUrl, pageEntries),
+        );
+        writef(
+          public ++ "/feed.xml",
+          buildRssFeed(siteUrl, siteTitle, siteDescription, pageEntries),
+        );
+      };
 
       Format.print_string(res);
 
@@ -283,7 +384,7 @@ let cmd = {
     };
   };
 
-  let term = Cmdliner.Term.(const(run) $ markdown $ public $ theme $ serve);
+  let term = Cmdliner.Term.(const(run) $ markdown $ public $ theme $ url $ nav $ serve);
   let info = Cmdliner.Cmd.info("agave", ~doc);
   Cmdliner.Cmd.v(info, term);
 };

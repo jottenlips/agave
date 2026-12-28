@@ -27,8 +27,8 @@ let extractBaseTitle: string => string =
     | Not_found => "Agave Site"
     };
 
-let buildMetaTags: (metadata, string, string) => (string, string) =
-  (meta, markdown, basehtml) => {
+let buildMetaTags: (metadata, string, string, string, string) => (string, string) =
+  (meta, markdown, basehtml, urlPath, siteUrl) => {
     let baseTitle = extractBaseTitle(basehtml);
     let pageTitle =
       switch (meta.title) {
@@ -49,11 +49,33 @@ let buildMetaTags: (metadata, string, string) => (string, string) =
       | Some(i) => Some(i)
       | None => extractFirstImage(markdown)
       };
+    let canonicalUrl =
+      switch (meta.canonical) {
+      | Some(c) => c
+      | None =>
+        switch (siteUrl) {
+        | "" => urlPath
+        | _ => siteUrl ++ urlPath
+        }
+      };
+    let fullImageUrl =
+      switch (image) {
+      | Some(i) when siteUrl != "" && String.length(i) > 0 && i.[0] == '/' =>
+        Some(siteUrl ++ i)
+      | other => other
+      };
     let tags = ref("");
     tags :=
       tags^
+      ++ "\n    <link rel=\"canonical\" href=\""
+      ++ escapeHtml(canonicalUrl)
+      ++ "\" />"
       ++ "\n    <meta property=\"og:title\" content=\""
       ++ escapeHtml(pageTitle)
+      ++ "\" />"
+      ++ "\n    <meta property=\"og:type\" content=\"website\" />"
+      ++ "\n    <meta property=\"og:url\" content=\""
+      ++ escapeHtml(canonicalUrl)
       ++ "\" />"
       ++ "\n    <meta name=\"twitter:title\" content=\""
       ++ escapeHtml(pageTitle)
@@ -73,7 +95,7 @@ let buildMetaTags: (metadata, string, string) => (string, string) =
         ++ "\" />"
     | None => ()
     };
-    switch (image) {
+    switch (fullImageUrl) {
     | Some(i) =>
       tags :=
         tags^
@@ -89,6 +111,50 @@ let buildMetaTags: (metadata, string, string) => (string, string) =
         tags^
         ++ "\n    <meta name=\"twitter:card\" content=\"summary\" />"
     };
+    switch (meta.author) {
+    | Some(a) =>
+      tags :=
+        tags^
+        ++ "\n    <meta name=\"author\" content=\""
+        ++ escapeHtml(a)
+        ++ "\" />"
+    | None => ()
+    };
+    let descriptionJson =
+      switch (description) {
+      | Some(d) => ",\"description\":\"" ++ escapeJson(d) ++ "\""
+      | None => ""
+      };
+    let authorJson =
+      switch (meta.author) {
+      | Some(a) =>
+        ",\"author\":{\"@type\":\"Person\",\"name\":\"" ++ escapeJson(a) ++ "\"}"
+      | None => ""
+      };
+    let dateJson =
+      switch (meta.date) {
+      | Some(d) =>
+        ",\"datePublished\":\"" ++ escapeJson(d) ++ "\""
+      | None => ""
+      };
+    let imageJson =
+      switch (fullImageUrl) {
+      | Some(i) => ",\"image\":\"" ++ escapeJson(i) ++ "\""
+      | None => ""
+      };
+    tags :=
+      tags^
+      ++ "\n    <script type=\"application/ld+json\">"
+      ++ "{\"@context\":\"https://schema.org\""
+      ++ ",\"@type\":\"WebPage\""
+      ++ ",\"name\":\"" ++ escapeJson(pageTitle) ++ "\""
+      ++ ",\"url\":\"" ++ escapeJson(canonicalUrl) ++ "\""
+      ++ descriptionJson
+      ++ authorJson
+      ++ dateJson
+      ++ imageJson
+      ++ "}"
+      ++ "</script>";
     (pageTitle, tags^);
   };
 
