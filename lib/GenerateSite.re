@@ -4,20 +4,29 @@ open Sitemap;
 open Themes;
 open Server;
 
-let getFileMtime: string => option(string) =
-  path =>
+let getFileCreatedDate: string => option(string) =
+  path => {
+    let cmd =
+      "git log --follow --format=%aI -- "
+      ++ Filename.quote(path)
+      ++ " | tail -1";
     try({
-      let stat = Unix.stat(path);
-      let tm = Unix.gmtime(stat.Unix.st_mtime);
-      let year = tm.Unix.tm_year + 1900;
-      let month = tm.Unix.tm_mon + 1;
-      let day = tm.Unix.tm_mday;
-      Some(
-        Printf.sprintf("%04d-%02d-%02d", year, month, day),
-      );
+      let ic = Unix.open_process_in(cmd);
+      let line =
+        try(String.trim(input_line(ic))) {
+        | End_of_file => ""
+        };
+      let _ = Unix.close_process_in(ic);
+      switch (line) {
+      | "" => None
+      | dateStr when String.length(dateStr) >= 10 =>
+        Some(String.sub(dateStr, 0, 10))
+      | _ => None
+      };
     }) {
     | _ => None
     };
+  };
 
 let green = s => "\027[32m" ++ s ++ "\027[0m";
 let yellow = s => "\027[33m" ++ s ++ "\027[0m";
@@ -163,7 +172,7 @@ let rec buildfiletree: (string, string, string, string, string) => (string, list
              let meta =
                switch (meta.date) {
                | Some(_) => meta
-               | None => {...meta, date: getFileMtime(filePath)}
+               | None => {...meta, date: getFileCreatedDate(filePath)}
                };
              let urlPath =
                switch (b) {
